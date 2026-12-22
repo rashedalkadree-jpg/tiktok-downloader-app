@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="description" content="تطبيق عربي سريع لتحميل فيديوهات وصوتيات تيك توك مباشرة إلى هاتفك مجاناً وبدون إعلانات." />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="محمّل تيك توك" />
+  <title>محمّل فيديوهات تيك توك</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <main class="app-shell">
+    <header class="app-header">
+      <div class="brand">
+        <img src="/icon.svg" alt="" class="brand-icon" width="44" height="44" />
+        <div class="brand-text">
+          <h1 id="app-title">محمّل تيك توك</h1>
+          <p class="subtitle">يحفظ مباشرة في مجلد التنزيلات بهاتفك</p>
+        </div>
+      </div>
+      <button type="button" id="install-btn" class="install-btn" hidden>
+        تثبيت التطبيق
+      </button>
+    </header>
+
+    <section class="panel" aria-label="إدخال الروابط">
+      <div class="tabs" role="tablist" aria-label="وضع التحميل">
+        <button type="button" role="tab" id="tab-single" class="tab active" aria-selected="true" aria-controls="pane-single">
+          فيديو واحد
+        </button>
+        <button type="button" role="tab" id="tab-batch" class="tab" aria-selected="false" aria-controls="pane-batch">
+          عدة روابط
+        </button>
+      </div>
+
+      <div id="pane-single" class="tab-pane" role="tabpanel" aria-labelledby="tab-single">
+        <label class="field-label" for="single-url">رابط الفيديو</label>
+        <div class="input-group">
+          <input
+            type="url"
+            id="single-url"
+            class="text-input"
+            dir="ltr"
+            inputmode="url"
+            autocomplete="off"
+            placeholder="https://vt.tiktok.com/..."
+          />
+        </div>
+        <div class="inline-actions">
+          <button type="button" id="paste-single-btn" class="chip-btn">لصق من الحافظة</button>
+          <button type="button" id="clear-single-btn" class="chip-btn subtle">مسح</button>
+        </div>
+      </div>
+
+      <div id="pane-batch" class="tab-pane" role="tabpanel" aria-labelledby="tab-batch" hidden>
+        <div class="label-row">
+          <label class="field-label" for="batch-urls">ضع رابطاً في كل سطر</label>
+          <span id="batch-count" class="count-text">0 روابط صالحة</span>
+        </div>
+        <textarea
+          id="batch-urls"
+          class="text-area"
+          dir="ltr"
+          rows="5"
+          placeholder="https://vt.tiktok.com/...&#10;https://vt.tiktok.com/..."
+        ></textarea>
+        <div class="inline-actions">
+          <button type="button" id="paste-batch-btn" class="chip-btn">لصق وإضافة سطر</button>
+          <button type="button" id="clear-batch-btn" class="chip-btn subtle">مسح القائمة</button>
+        </div>
+      </div>
+
+      <div class="quality-section">
+        <span class="field-label">الصيغة والجودة</span>
+        <div class="quality-grid" role="radiogroup" aria-label="اختر الجودة">
+          <button type="button" class="quality-btn active" data-quality="best" aria-checked="true">
+            أفضل جودة
+            <small>MP4</small>
+          </button>
+          <button type="button" class="quality-btn" data-quality="720p" aria-checked="false">
+            متوسطة
+            <small>720p</small>
+          </button>
+          <button type="button" class="quality-btn" data-quality="480p" aria-checked="false">
+            خفيفة
+            <small>480p</small>
+          </button>
+          <button type="button" class="quality-btn" data-quality="mp3" aria-checked="false">
+            صوت فقط
+            <small>MP3</small>
+          </button>
+        </div>
+      </div>
+
+      <div class="primary-actions">
+        <button type="button" id="download-btn" class="btn-primary">
+          بدء التحميل
+        </button>
+        <button type="button" id="cancel-btn" class="btn-danger" hidden>
+          إيقاف
+        </button>
+      </div>
+
+      <p class="env-hint" id="env-hint">جاري التحقق من مجلد الحفظ…</p>
+    </section>
+
+    <section class="panel" id="progress-panel" aria-live="polite" hidden>
+      <div class="progress-head">
+        <strong id="progress-title">جاري التحضير…</strong>
+        <span id="progress-percent" dir="ltr">0%</span>
+      </div>
+      <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-bar-role">
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
+      <p class="progress-meta" id="progress-meta"></p>
+      <ul class="log-list" id="log-list"></ul>
+    </section>
+
+    <section class="panel" aria-label="الملفات المحمّلة">
+      <div class="section-head">
+        <h2>المحفوظات على هاتفك</h2>
+        <button type="button" id="refresh-files-btn" class="icon-text-btn">تحديث</button>
+      </div>
+      <ul class="files-list" id="files-list">
+        <li class="empty-state">لا توجد ملفات محمّلة بعد.</li>
+      </ul>
+    </section>
+
+    <footer class="app-footer">
+      <p>يُرجى احترام حقوق الملكية الفكرية وتحميل الفيديوهات العامة التي لديك إذن بحفظها فقط.</p>
+    </footer>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="/app.js"></script>
+</body>
+</html>
