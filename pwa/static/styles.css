@@ -19,7 +19,7 @@
   --radius-lg: 20px;
   --radius-md: 14px;
   --radius-sm: 10px;
-  --font: "Cairo", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font: "Noto Sans Arabic", "Droid Arabic Naskh", "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {

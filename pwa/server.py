@@ -358,6 +358,7 @@ def make_handler(manager: DownloadJobManager):
                 quality = str(body.get("quality") or "best")
                 valid_urls, _invalid = extract_urls(raw_urls)
                 if not valid_urls:
+                    print("[REJECT] invalid url payload", flush=True)
                     self._send_json(
                         {"error": "لم يتم العثور على أي رابط تيك توك صالح."},
                         status=HTTPStatus.BAD_REQUEST,
@@ -365,9 +366,10 @@ def make_handler(manager: DownloadJobManager):
                     return
                 ok, err = manager.start(valid_urls, quality)
                 if not ok:
+                    print(f"[REJECT] {err}", flush=True)
                     self._send_json({"error": err}, status=HTTPStatus.CONFLICT)
                     return
-                self._send_json({"ok": True, "count": len(valid_urls)})
+                self._send_json({"ok": True, "count": len(valid_urls), "state": manager.snapshot()})
                 return
 
             self._send_json({"error": "المسار غير موجود."}, status=HTTPStatus.NOT_FOUND)
@@ -401,10 +403,26 @@ def create_server(host: str = "127.0.0.1", port: int = 5000, output_dir: Path | 
     return ThreadingHTTPServer((host, port), make_handler(manager))
 
 
+def _try_termux_wake_lock() -> bool:
+    """Prevent Android from sleeping Termux while Chrome is in the foreground."""
+    import shutil
+    import subprocess
+
+    cmd = shutil.which("termux-wake-lock")
+    if not cmd:
+        return False
+    try:
+        subprocess.run([cmd], check=False, timeout=3, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return True
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def main() -> None:
     host = os.environ.get("TIKTOK_HOST", "127.0.0.1")
     port = int(os.environ.get("TIKTOK_PORT", "5000"))
     target_dir = detect_default_output_dir()
+    wake_ok = _try_termux_wake_lock()
     server = create_server(host=host, port=port, output_dir=target_dir)
     url = f"http://{host}:{port}"
     print("=" * 44)
@@ -412,14 +430,15 @@ def main() -> None:
     print("=" * 44)
     print(f"Open in Chrome:\n  {url}")
     print(f"\nOutput folder:\n  {target_dir}")
+    print(f"Wake lock:\n  {'ON (keeps Termux active)' if wake_ok else 'not available'}")
     print("\nAdd to Home Screen:")
     print("  Chrome menu (3 dots) -> Add to Home screen")
-    print("\nPress Ctrl + C to stop.")
-    print("-" * 44)
+    print("\nPress Ctrl + C (or Notification Exit) to stop.")
+    print("-" * 44, flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\nتم إيقاف الخادم.")
+        print("\nServer stopped.")
     finally:
         server.server_close()
 

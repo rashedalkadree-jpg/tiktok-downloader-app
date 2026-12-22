@@ -132,6 +132,7 @@ def build_ydl_opts(
     quality: str = "best",
     progress_hook: Optional[Callable[[dict], None]] = None,
     has_ffmpeg: Optional[bool] = None,
+    logger: Optional[object] = None,
 ) -> dict:
     """Build yt-dlp options dictionary for the selected quality preset."""
     if quality not in QUALITY_PRESETS:
@@ -152,6 +153,9 @@ def build_ydl_opts(
         "restrictfilenames": False,
         "ignoreerrors": False,
     }
+
+    if logger is not None:
+        opts["logger"] = logger
 
     if quality == "mp3":
         if not ffmpeg_ok:
@@ -311,10 +315,46 @@ class TikTokDownloader:
 
                 return _hook
 
+            class _ProgressLogger:
+                def __init__(self, current_idx: int) -> None:
+                    self._idx = current_idx
+                    self._seen: set[str] = set()
+
+                def _emit_once(self, key: str, msg: str) -> None:
+                    if key in self._seen:
+                        return
+                    self._seen.add(key)
+                    emit(
+                        ProgressInfo(
+                            status="info",
+                            message=msg,
+                            item_index=self._idx,
+                            total_items=total,
+                        )
+                    )
+
+                def debug(self, msg: str) -> None:
+                    low = msg.lower()
+                    if "extracting url" in low:
+                        self._emit_once("extract", "جاري فتح الرابط وفحصه…")
+                    elif "downloading webpage" in low:
+                        self._emit_once("webpage", "جاري قراءة صفحة الفيديو…")
+                    elif "solving js challenge" in low:
+                        self._emit_once("js", "جاري تجهيز رابط الفيديو (قد يستغرق لحظات)…")
+                    elif "downloading" in low and "format(s)" in low:
+                        self._emit_once("format", "تم العثور على الفيديو، بدء التنزيل…")
+
+                def warning(self, _msg: str) -> None:
+                    pass
+
+                def error(self, _msg: str) -> None:
+                    pass
+
             opts = build_ydl_opts(
                 target_dir,
                 quality=quality,
                 progress_hook=make_hook(idx),
+                logger=_ProgressLogger(idx),
             )
 
             try:

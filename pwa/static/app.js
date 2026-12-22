@@ -263,9 +263,19 @@
 
   let pollErrors = 0;
 
+  async function fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...options, signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async function pollOnce() {
     try {
-      const res = await fetch("/api/status", { cache: "no-store" });
+      const res = await fetchWithTimeout("/api/status", { cache: "no-store" }, 8000);
       if (!res.ok) return;
       pollErrors = 0;
       const state = await res.json();
@@ -281,6 +291,7 @@
           );
         }
       }
+      return state;
     } catch {
       pollErrors += 1;
       if (pollErrors >= 6) {
@@ -288,14 +299,14 @@
         setBusy(false);
         showToast("انقطع الاتصال بـ Termux — تأكد أنه ما زال يعمل");
       }
+      return null;
     }
   }
 
   function startPolling() {
     pollErrors = 0;
     stopPolling();
-    pollTimer = setInterval(pollOnce, 500);
-    pollOnce();
+    pollTimer = setInterval(pollOnce, 800);
   }
 
   async function startDownload() {
@@ -330,7 +341,7 @@
 
     setBusy(true);
     progressPanel.hidden = false;
-    progressTitle.textContent = "جاري بدء التحميل…";
+    progressTitle.textContent = "جاري الاتصال بالخادم…";
     progressFill.style.width = "0%";
     progressPercent.textContent = "0%";
     progressMeta.textContent = "";
@@ -338,11 +349,15 @@
     progressPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
 
     try {
-      const res = await fetch("/api/download", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ urls: urlsText, quality: selectedQuality }),
-      });
+      const res = await fetchWithTimeout(
+        "/api/download",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ urls: urlsText, quality: selectedQuality }),
+        },
+        12000
+      );
       const data = await res.json();
       if (!res.ok) {
         setBusy(false);
@@ -351,12 +366,19 @@
         progressMeta.textContent = data.error || "";
         return;
       }
+      if (data.state) {
+        renderStatus(data.state);
+      }
       startPolling();
-    } catch {
+    } catch (err) {
       setBusy(false);
-      showToast("تعذّر الاتصال بخادم التطبيق داخل Termux");
+      const isTimeout = err && err.name === "AbortError";
+      const msg = isTimeout
+        ? "خادم Termux لم يستجب — افتح Termux وتأكد أنه غير متوقف"
+        : "تعذّر الاتصال بخادم التطبيق داخل Termux";
+      showToast(msg);
       progressTitle.textContent = "تعذّر الاتصال";
-      progressMeta.textContent = "تأكد أن أمر python ~/tiktok_downloader/pwa/server.py ما زال يعمل في Termux.";
+      progressMeta.textContent = "افتح Termux وتأكد أن التطبيق ما زال يعمل ثم حاول مجدداً.";
     }
   }
 
@@ -499,12 +521,7 @@
 
   loadInfo();
   loadFiles();
-  pollOnce().then(() => {
-    fetch("/api/status", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((s) => {
-        if (s && s.running) startPolling();
-      })
-      .catch(() => {});
+  pollOnce().then((state) => {
+    if (state && state.running) startPolling();
   });
 })();
