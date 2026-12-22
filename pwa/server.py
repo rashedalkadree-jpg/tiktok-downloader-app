@@ -139,7 +139,7 @@ class DownloadJobManager:
                     self._append_log(info.message)
 
         def worker() -> None:
-            print(f"[تحميل] بدء {len(urls)} رابط (الجودة: {quality}) -> {self.output_dir}", flush=True)
+            print(f"[START] {len(urls)} url(s), quality={quality}, dir={self.output_dir}", flush=True)
             try:
                 result = self._downloader.download_many(
                     urls=urls,
@@ -148,11 +148,11 @@ class DownloadJobManager:
                     on_progress=on_progress,
                 )
                 print(
-                    f"[تحميل] انتهى: نجح={len(result.succeeded)} فشل={len(result.failed)} ملغي={result.cancelled}",
+                    f"[DONE] ok={len(result.succeeded)} fail={len(result.failed)} cancelled={result.cancelled}",
                     flush=True,
                 )
                 for bad_url, err in result.failed:
-                    print(f"[خطأ] {bad_url}: {err}", flush=True)
+                    print(f"[ERROR] {bad_url} -> {err}", flush=True)
                 with self._lock:
                     self._state["running"] = False
                     self._state["finished"] = True
@@ -164,7 +164,7 @@ class DownloadJobManager:
                     if not result.cancelled and result.succeeded:
                         self._state["percent"] = 100.0
             except DependencyError as exc:
-                print(f"[خطأ] {exc}", flush=True)
+                print(f"[ERROR] {exc}", flush=True)
                 with self._lock:
                     self._state["running"] = False
                     self._state["finished"] = True
@@ -172,7 +172,7 @@ class DownloadJobManager:
                     self._append_log(f"✗ {exc}", level="err")
             except Exception as exc:  # noqa: BLE001
                 msg = f"حدث خطأ غير متوقع: {exc}"
-                print(f"[خطأ] {msg}", flush=True)
+                print(f"[ERROR] {exc}", flush=True)
                 with self._lock:
                     self._state["running"] = False
                     self._state["finished"] = True
@@ -240,13 +240,16 @@ def make_handler(manager: DownloadJobManager):
 
         def _send_json(self, payload: dict[str, Any], status: int = HTTPStatus.OK) -> None:
             data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-            self.send_response(status)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Connection", "close")
-            self.end_headers()
-            self.wfile.write(data)
+            try:
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError):
+                return
 
         def _send_static(self, filename: str, content_type: str) -> None:
             target = (STATIC_DIR / filename).resolve()
@@ -254,14 +257,17 @@ def make_handler(manager: DownloadJobManager):
                 self.send_error(HTTPStatus.NOT_FOUND)
                 return
             data = target.read_bytes()
-            self.send_response(HTTPStatus.OK)
-            self.send_header("Content-Type", content_type)
-            self.send_header("Content-Length", str(len(data)))
-            self.send_header("Connection", "close")
-            if filename == "sw.js":
-                self.send_header("Service-Worker-Allowed", "/")
-            self.end_headers()
-            self.wfile.write(data)
+            try:
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Connection", "close")
+                if filename == "sw.js":
+                    self.send_header("Service-Worker-Allowed", "/")
+                self.end_headers()
+                self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError):
+                return
 
         def _read_json_body(self) -> dict[str, Any] | None:
             try:
@@ -398,15 +404,17 @@ def create_server(host: str = "127.0.0.1", port: int = 5000, output_dir: Path | 
 def main() -> None:
     host = os.environ.get("TIKTOK_HOST", "127.0.0.1")
     port = int(os.environ.get("TIKTOK_PORT", "5000"))
-    server = create_server(host=host, port=port)
+    target_dir = detect_default_output_dir()
+    server = create_server(host=host, port=port, output_dir=target_dir)
     url = f"http://{host}:{port}"
     print("=" * 44)
-    print("  محمّل فيديوهات تيك توك - تطبيق الهاتف (PWA)")
+    print("  TikTok Downloader App (Termux PWA)")
     print("=" * 44)
-    print(f"افتح المتصفح (Chrome) على الرابط التالي:\n  {url}")
-    print("\nلإضافة أيقونة على شاشة الهاتف:")
-    print("  من قائمة Chrome (⋮) ← إضافة إلى الشاشة الرئيسية")
-    print("\nلإيقاف التطبيق اضغط: Ctrl + C")
+    print(f"Open in Chrome:\n  {url}")
+    print(f"\nOutput folder:\n  {target_dir}")
+    print("\nAdd to Home Screen:")
+    print("  Chrome menu (3 dots) -> Add to Home screen")
+    print("\nPress Ctrl + C to stop.")
     print("-" * 44)
     try:
         server.serve_forever()
