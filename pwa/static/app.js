@@ -261,10 +261,13 @@
     }
   }
 
+  let pollErrors = 0;
+
   async function pollOnce() {
     try {
       const res = await fetch("/api/status", { cache: "no-store" });
       if (!res.ok) return;
+      pollErrors = 0;
       const state = await res.json();
       renderStatus(state);
       if (!state.running) {
@@ -279,13 +282,20 @@
         }
       }
     } catch {
-      stopPolling();
+      pollErrors += 1;
+      if (pollErrors >= 6) {
+        stopPolling();
+        setBusy(false);
+        showToast("انقطع الاتصال بـ Termux — تأكد أنه ما زال يعمل");
+      }
     }
   }
 
   function startPolling() {
+    pollErrors = 0;
     stopPolling();
     pollTimer = setInterval(pollOnce, 500);
+    pollOnce();
   }
 
   async function startDownload() {
@@ -297,11 +307,12 @@
         singleUrl.focus();
         return;
       }
-      if (!isValidTikTokUrl(val)) {
+      const { valid } = extractUrls(val);
+      if (valid.length === 0) {
         showToast("الرابط ليس رابط تيك توك صالحاً");
         return;
       }
-      urlsText = val;
+      urlsText = valid[0];
     } else {
       const { valid } = extractUrls(batchUrls.value);
       if (valid.length === 0) {
@@ -322,6 +333,9 @@
     progressTitle.textContent = "جاري بدء التحميل…";
     progressFill.style.width = "0%";
     progressPercent.textContent = "0%";
+    progressMeta.textContent = "";
+    logList.replaceChildren();
+    progressPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
 
     try {
       const res = await fetch("/api/download", {
@@ -341,6 +355,8 @@
     } catch {
       setBusy(false);
       showToast("تعذّر الاتصال بخادم التطبيق داخل Termux");
+      progressTitle.textContent = "تعذّر الاتصال";
+      progressMeta.textContent = "تأكد أن أمر python ~/tiktok_downloader/pwa/server.py ما زال يعمل في Termux.";
     }
   }
 

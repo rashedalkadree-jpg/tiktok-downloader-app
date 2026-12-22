@@ -139,6 +139,7 @@ class DownloadJobManager:
                     self._append_log(info.message)
 
         def worker() -> None:
+            print(f"[تحميل] بدء {len(urls)} رابط (الجودة: {quality}) -> {self.output_dir}", flush=True)
             try:
                 result = self._downloader.download_many(
                     urls=urls,
@@ -146,6 +147,12 @@ class DownloadJobManager:
                     quality=quality,
                     on_progress=on_progress,
                 )
+                print(
+                    f"[تحميل] انتهى: نجح={len(result.succeeded)} فشل={len(result.failed)} ملغي={result.cancelled}",
+                    flush=True,
+                )
+                for bad_url, err in result.failed:
+                    print(f"[خطأ] {bad_url}: {err}", flush=True)
                 with self._lock:
                     self._state["running"] = False
                     self._state["finished"] = True
@@ -157,6 +164,7 @@ class DownloadJobManager:
                     if not result.cancelled and result.succeeded:
                         self._state["percent"] = 100.0
             except DependencyError as exc:
+                print(f"[خطأ] {exc}", flush=True)
                 with self._lock:
                     self._state["running"] = False
                     self._state["finished"] = True
@@ -164,6 +172,7 @@ class DownloadJobManager:
                     self._append_log(f"✗ {exc}", level="err")
             except Exception as exc:  # noqa: BLE001
                 msg = f"حدث خطأ غير متوقع: {exc}"
+                print(f"[خطأ] {msg}", flush=True)
                 with self._lock:
                     self._state["running"] = False
                     self._state["finished"] = True
@@ -221,7 +230,8 @@ class DownloadJobManager:
 
 def make_handler(manager: DownloadJobManager):
     class PWARequestHandler(BaseHTTPRequestHandler):
-        protocol_version = "HTTP/1.1"
+        # HTTP/1.0 avoids stale keep-alive sockets when mobile Chrome polls /api/status.
+        protocol_version = "HTTP/1.0"
 
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             # Keep Termux console clean unless debugging.
@@ -234,6 +244,7 @@ def make_handler(manager: DownloadJobManager):
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
             self.end_headers()
             self.wfile.write(data)
 
@@ -246,6 +257,7 @@ def make_handler(manager: DownloadJobManager):
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(data)))
+            self.send_header("Connection", "close")
             if filename == "sw.js":
                 self.send_header("Service-Worker-Allowed", "/")
             self.end_headers()
